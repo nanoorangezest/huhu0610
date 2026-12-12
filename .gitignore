@@ -1,0 +1,21 @@
+# Local secrets and Reddit data
+.env
+.env.*
+!.env.example
+data/
+output/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Build and virtual environment files
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+.DS_Store

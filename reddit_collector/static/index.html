@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:"
+    />
+    <meta
+      name="description"
+      content="输入汽车研究关键词，创建 Reddit 帖子和评论采集任务。"
+    />
+    <title>RoadSignal · Reddit 乘用车研究台</title>
+    <link rel="stylesheet" href="/assets/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="RoadSignal 首页">
+          <span class="brand-mark" aria-hidden="true">RS</span>
+          <span>
+            <strong>RoadSignal</strong>
+            <small>Reddit 乘用车研究台</small>
+          </span>
+        </a>
+        <nav class="topbar-actions" aria-label="服务状态与帮助">
+          <span id="runtimeBadge" class="status-badge is-loading">
+            <span class="status-dot" aria-hidden="true"></span>
+            正在检查服务
+          </span>
+          <a class="text-link" href="/docs" target="_blank" rel="noreferrer">
+            API 文档 <span aria-hidden="true">↗</span>
+          </a>
+        </nav>
+      </header>
+
+      <main>
+        <section class="search-studio" aria-labelledby="searchTitle">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">COLLECTION BRIEF</p>
+              <h1 id="searchTitle">探索 Reddit 上的汽车感知价值</h1>
+              <p>
+                输入最多 3 个车型、品牌或配件关键词，了解车主看重什么，并回到原文核对。
+              </p>
+            </div>
+            <div class="guardrail-note">
+              <span aria-hidden="true">◎</span>
+              <span><strong>采集范围</strong> 最多 25 个帖子 · 每帖最多 200 条评论</span>
+            </div>
+          </div>
+
+          <form id="collectionForm" class="collection-form">
+            <div class="field-group keyword-field">
+              <label for="keyword">研究关键词（最多 3 个）</label>
+              <div class="input-with-action">
+                <input
+                  id="keyword"
+                  name="keyword"
+                  type="text"
+                  placeholder="例如 RAV4，Model Y，roof rack"
+                  autocomplete="off"
+                  maxlength="302"
+                  required
+                />
+                <button id="submitJob" class="primary-button" type="submit" disabled>
+                  <span aria-hidden="true">⌕</span>
+                  开始采集
+                </button>
+              </div>
+              <div class="example-row" aria-label="关键词示例与输入说明">
+                <span>用逗号分隔，每一项可以是一个短语</span>
+                <button type="button" class="example-chip" data-keyword="RAV4">RAV4</button>
+                <button type="button" class="example-chip" data-keyword="Model Y，冬季续航">Model Y 冬季续航</button>
+                <button type="button" class="example-chip" data-keyword="roof rack">车顶行李架</button>
+                <button type="button" class="example-chip" data-keyword="Volvo，BMW">Volvo 与 BMW</button>
+              </div>
+            </div>
+
+            <div class="field-row query-columns">
+              <div class="field-group">
+                <div class="label-row">
+                  <label for="actualQuery">实际 Reddit 搜索式</label>
+                  <button id="resetQuery" class="inline-button" type="button">重新生成</button>
+                </div>
+                <input id="actualQuery" name="actualQuery" type="text" autocomplete="off" maxlength="512" />
+                <small>普通英文关键词直接搜索。内置中文汽车词会转换为对应的英文搜索词。</small>
+              </div>
+              <div class="field-group">
+                <label for="keywordOperator">多个关键词之间的关系</label>
+                <select id="keywordOperator" name="keywordOperator">
+                  <option value="AND">同时相关（AND）</option>
+                  <option value="OR">任一相关（OR）</option>
+                </select>
+                <small>同义词内部用 OR；多个研究概念默认用 AND，减少无关结果。</small>
+              </div>
+            </div>
+
+            <div class="field-row query-columns">
+              <div class="field-group">
+                <label for="collectionSource">数据来源</label>
+                <select id="collectionSource" name="source">
+                  <option value="reddit_safari">Safari 已登录标签页</option>
+                  <option value="reddit_oauth_praw">Reddit OAuth API</option>
+                </select>
+              </div>
+              <div id="safariScope" class="field-group" hidden>
+                <label for="safariCommunity">搜索社区</label>
+                <input id="safariCommunity" name="community" type="text" autocomplete="off" placeholder="例如 Toyota 或 TeslaModelY" maxlength="24" />
+                <small>留空时搜索 r/cars、r/whatcarshouldIbuy 和 r/electricvehicles。</small>
+              </div>
+            </div>
+
+            <div class="scope-contract" aria-label="固定采集范围">
+              <div>
+                <strong>25</strong>
+                <span>帖子采集上限</span>
+              </div>
+              <div>
+                <strong>200</strong>
+                <span>每帖评论硬上限</span>
+              </div>
+              <div>
+                <strong>5,000</strong>
+                <span>理论评论上限</span>
+              </div>
+              <div>
+                <strong>relevance</strong>
+                <span>Reddit 搜索排序</span>
+              </div>
+              <p>结果会注明采集截断、未展开回复和实际覆盖量。</p>
+            </div>
+          </form>
+
+          <div id="configurationNotice" class="configuration-notice" hidden>
+            <span aria-hidden="true">!</span>
+            <div>
+              <p id="safariNotice" hidden>
+                请在 Mac 的 Safari 登录 Reddit 并保持一个窗口打开。开始采集后会创建或复用
+                <a id="safariStartLink" href="https://www.reddit.com/#roadsignal" target="_blank" rel="noreferrer">专用标签页</a>。
+                首次运行时，macOS 可能询问是否允许控制 Safari。
+              </p>
+              <p id="oauthNotice" hidden>Reddit OAuth 凭据尚未配置。</p>
+            </div>
+            <button type="button" id="demoJob" class="secondary-button">查看示例</button>
+          </div>
+
+          <div id="jobBanner" class="job-banner" hidden aria-live="polite">
+            <div class="job-banner-copy">
+              <span id="jobStatusIcon" class="job-status-icon" aria-hidden="true">●</span>
+              <div>
+                <strong id="jobStatusTitle">任务已创建</strong>
+                <p id="jobStatusText">正在等待采集 Worker…</p>
+              </div>
+            </div>
+            <div class="progress-track" aria-label="任务进度">
+              <span id="progressBar"></span>
+            </div>
+          </div>
+        </section>
+
+        <section class="metric-grid" aria-label="当前任务指标">
+          <article class="metric-card">
+            <span>任务状态</span>
+            <strong id="metricStatus">尚未选择</strong>
+            <small id="metricStatusNote">创建任务后自动刷新</small>
+          </article>
+          <article class="metric-card">
+            <span>分析帖子</span>
+            <strong id="metricThreads">0</strong>
+            <small id="metricThreadsNote">已处理 0</small>
+          </article>
+          <article class="metric-card">
+            <span>收集评论</span>
+            <strong id="metricComments">0</strong>
+            <small>包含任意层级回复</small>
+          </article>
+          <article class="metric-card">
+            <span>识别车型和配件</span>
+            <strong id="metricProducts">—</strong>
+            <small id="metricProductsNote">等待分析结果</small>
+          </article>
+        </section>
+
+        <section class="workspace" aria-label="采集结果工作区">
+          <aside class="history-panel">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">RUNS</p>
+                <h2>采集任务</h2>
+              </div>
+              <button id="refreshJobs" class="icon-button" type="button" title="刷新任务" aria-label="刷新任务">↻</button>
+            </div>
+            <div id="jobList" class="job-list"></div>
+          </aside>
+
+          <section class="results-panel">
+            <div class="results-header">
+              <div>
+                <p id="resultsEyebrow" class="eyebrow">RESULTS</p>
+                <h2 id="resultsTitle">选择一个采集任务</h2>
+                <p id="resultsDescription">任务完成后，可在这里检查帖子、评论层级和同一用户的跨层发言。</p>
+              </div>
+              <div id="exportActions" class="export-actions" hidden>
+                <a id="analysisCsvExport" class="secondary-button" href="#" download>
+                  <span aria-hidden="true">↓</span> 实体指标 CSV
+                </a>
+                <a id="jobJsonExport" class="secondary-button" href="#" download>
+                  <span aria-hidden="true">↓</span> 任务数据 JSON
+                </a>
+              </div>
+            </div>
+
+            <div class="tab-bar" role="tablist" aria-label="结果视图">
+              <button class="tab is-active" type="button" role="tab" aria-selected="true" data-tab="overview">
+                分析总览 <span id="productTabCount">0</span>
+              </button>
+              <button class="tab" type="button" role="tab" aria-selected="false" data-tab="themes">
+                主题与关键词 <span id="clusterTabCount">0</span>
+              </button>
+              <button class="tab" type="button" role="tab" aria-selected="false" data-tab="posts">
+                帖子 <span id="postTabCount">0</span>
+              </button>
+              <button class="tab" type="button" role="tab" aria-selected="false" data-tab="comments">
+                评论树 <span id="commentTabCount">0</span>
+              </button>
+              <button class="tab" type="button" role="tab" aria-selected="false" data-tab="authors">
+                用户聚合 <span id="authorTabCount">0</span>
+              </button>
+            </div>
+
+            <div id="overviewPanel" class="tab-panel" role="tabpanel">
+              <div id="analysisLoading" class="analysis-loading">
+                <span class="analysis-spinner" aria-hidden="true">◎</span>
+                <div>
+                  <strong>等待分析任务</strong>
+                  <p>完成评论采集后，将自动执行车型识别、情感、严重度、关键词和聚类分析。</p>
+                </div>
+              </div>
+
+              <div id="analysisContent" hidden>
+                <section aria-labelledby="coverageTitle">
+                  <div class="subsection-heading">
+                    <div>
+                      <p class="eyebrow">COVERAGE</p>
+                      <h3 id="coverageTitle">数据覆盖范围</h3>
+                    </div>
+                    <span id="analysisMethodBadge" class="method-badge">automotive-v1</span>
+                  </div>
+                  <div id="coverageSummary" class="coverage-summary"></div>
+                  <div class="analysis-grid coverage-charts">
+                    <section class="analysis-card" aria-labelledby="communityTitle">
+                      <h4 id="communityTitle">帖子来源社区</h4>
+                      <div id="communityChart" class="bar-chart"></div>
+                    </section>
+                    <section class="analysis-card" aria-labelledby="languageTitle">
+                      <h4 id="languageTitle">评论语言分布</h4>
+                      <div id="languageChart" class="bar-chart"></div>
+                    </section>
+                  </div>
+                  <p id="coverageCaveat" class="method-note"></p>
+                </section>
+
+                <div class="analysis-grid">
+                  <section class="analysis-card" aria-labelledby="conclusionTitle">
+                    <div class="card-title-row">
+                      <div>
+                        <p class="eyebrow">FINDINGS</p>
+                        <h3 id="conclusionTitle">自动分析结论</h3>
+                      </div>
+                    </div>
+                    <ol id="conclusionList" class="conclusion-list"></ol>
+                  </section>
+                  <section class="analysis-card" aria-labelledby="sentimentTitle">
+                    <div class="card-title-row">
+                      <div>
+                        <p class="eyebrow">SENTIMENT</p>
+                        <h3 id="sentimentTitle">整体情感结构</h3>
+                      </div>
+                      <strong id="sentimentAverage" class="large-stat">—</strong>
+                    </div>
+                    <div id="sentimentBar" class="sentiment-stack" aria-label="情感分布"></div>
+                    <div id="sentimentLegend" class="chart-legend"></div>
+                  </section>
+                  <section class="analysis-card chart-wide" aria-labelledby="productChartTitle">
+                    <div class="card-title-row">
+                      <div>
+                        <p class="eyebrow">PRODUCT SIGNAL</p>
+                        <h3 id="productChartTitle">实体提及次数</h3>
+                      </div>
+                    </div>
+                    <div id="productChart" class="bar-chart"></div>
+                  </section>
+                </div>
+
+                <section class="product-section" aria-labelledby="productTableTitle">
+                  <div class="subsection-heading">
+                    <div>
+                      <p class="eyebrow">PRODUCT MATRIX</p>
+                      <h3 id="productTableTitle">车型、品牌与配件</h3>
+                    </div>
+                    <label class="entity-filter" for="entityFilter">
+                      实体类型
+                      <select id="entityFilter">
+                        <option value="all">车型与配件</option>
+                        <option value="model">车型</option>
+                        <option value="accessory">配件</option>
+                        <option value="brands">品牌</option>
+                        <option value="targets">输入关键词</option>
+                      </select>
+                    </label>
+                  </div>
+                  <p class="method-note">每篇帖子或评论对同一实体计一次提及。负面占比以该实体有情感评分的评论为分母。</p>
+                  <div class="table-scroll product-table-scroll">
+                    <table class="product-table">
+                      <thead>
+                        <tr>
+                          <th>实体及提及次数</th>
+                          <th>涉及帖子数</th>
+                          <th>平均情感</th>
+                          <th>负面评论占比</th>
+                          <th>高严重度案例数</th>
+                          <th>代表性原文</th>
+                          <th>数据覆盖范围</th>
+                        </tr>
+                      </thead>
+                      <tbody id="productRows"></tbody>
+                    </table>
+                  </div>
+                  <div id="productEmpty" class="empty-state compact-empty" hidden>
+                    <span class="empty-icon" aria-hidden="true">◇</span>
+                    <h3>当前类别未识别出匹配项</h3>
+                    <p>可切换实体类型，或在帖子和评论中查看原文。</p>
+                  </div>
+                </section>
+
+                <section class="severity-section" aria-labelledby="severityTitle">
+                  <div class="subsection-heading">
+                    <div>
+                      <p class="eyebrow">HIGH SEVERITY</p>
+                      <h3 id="severityTitle">高严重度案例</h3>
+                    </div>
+                    <div class="severity-actions">
+                      <span id="severityCount"></span>
+                      <button type="button" id="clearSeverityFilter" class="inline-button" hidden>查看全部案例</button>
+                    </div>
+                  </div>
+                  <div id="severityCases" class="severity-list"></div>
+                </section>
+              </div>
+            </div>
+
+            <div id="themesPanel" class="tab-panel" role="tabpanel" hidden>
+              <div class="themes-layout">
+                <section class="analysis-card" aria-labelledby="keywordTitle">
+                  <div class="card-title-row">
+                    <div>
+                      <p class="eyebrow">KEYWORDS</p>
+                      <h3 id="keywordTitle">高区分度关键词</h3>
+                    </div>
+                  </div>
+                  <div id="keywordChart" class="bar-chart keyword-chart"></div>
+                </section>
+                <section aria-labelledby="clusterTitle">
+                  <div class="subsection-heading">
+                    <div>
+                      <p class="eyebrow">CLUSTERS</p>
+                      <h3 id="clusterTitle">评论主题聚类</h3>
+                    </div>
+                    <span>样本不足时不会强行聚类</span>
+                  </div>
+                  <div id="clusterGrid" class="cluster-grid"></div>
+                </section>
+              </div>
+            </div>
+
+            <div id="postsPanel" class="tab-panel" role="tabpanel" hidden>
+              <div class="posts-layout">
+                <div>
+                  <div class="list-toolbar">
+                    <span id="threadListLabel">尚无帖子</span>
+                    <select id="threadFilter" aria-label="完整性筛选">
+                      <option value="all">全部结果</option>
+                      <option value="complete">仅完整</option>
+                      <option value="partial">仅不完整</option>
+                    </select>
+                  </div>
+                  <div id="threadList" class="thread-list"></div>
+                </div>
+                <aside id="threadInspector" class="thread-inspector" tabindex="-1">
+                  <div class="empty-state compact-empty">
+                    <span class="empty-icon" aria-hidden="true">⌕</span>
+                    <h3>还没有可检查的帖子</h3>
+                    <p>创建采集任务，或从左侧选择一条历史任务。</p>
+                  </div>
+                </aside>
+              </div>
+            </div>
+
+            <div id="commentsPanel" class="tab-panel" role="tabpanel" hidden>
+              <div class="list-toolbar comment-toolbar">
+                <div>
+                  <strong id="commentPanelTitle">评论树</strong>
+                  <span id="commentTreeNote">选择帖子后显示父子关系</span>
+                </div>
+                <div class="comment-tools">
+                  <input id="commentSearch" type="search" placeholder="筛选评论内容或用户键" aria-label="筛选评论" />
+                  <button id="clearAuthorFilter" class="inline-button" type="button" hidden>清除用户筛选</button>
+                </div>
+              </div>
+              <div id="treeNotice" class="tree-notice" hidden></div>
+              <div id="commentTree" class="comment-tree"></div>
+            </div>
+
+            <div id="authorsPanel" class="tab-panel" role="tabpanel" hidden>
+              <div class="authors-intro">
+                <div>
+                  <strong>按匿名用户聚合</strong>
+                  <p>同一用户无论出现在第 1、2 或第 5 层，都会按稳定 author_key 合并。</p>
+                </div>
+                <span id="privacyLabel" class="privacy-pill">默认隐藏 Reddit 用户名</span>
+              </div>
+              <div class="table-scroll">
+                <table class="author-table">
+                  <thead>
+                    <tr>
+                      <th>用户</th>
+                      <th>评论数</th>
+                      <th>涉及帖子</th>
+                      <th>平均分</th>
+                      <th>操作</th>
+                    </tr>
+                  </thead>
+                  <tbody id="authorRows"></tbody>
+                </table>
+              </div>
+              <div id="authorEmpty" class="empty-state compact-empty" hidden>
+                <span class="empty-icon" aria-hidden="true">◎</span>
+                <h3>没有可聚合的用户</h3>
+                <p>删除账号和无法识别作者的评论不会进入用户聚合。</p>
+              </div>
+            </div>
+          </section>
+        </section>
+      </main>
+
+      <footer>
+        <span>RoadSignal · 语言识别、词典实体匹配、情感评分和主题聚类</span>
+        <span>Reddit API 数据并非随机样本，请结合完整性警告解释结果。</span>
+      </footer>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    <script src="/assets/app.js" defer></script>
+  </body>
+</html>
